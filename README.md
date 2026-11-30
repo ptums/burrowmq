@@ -53,4 +53,8 @@ Test: 200 orders and 200 logs wait on the device, then the link comes back. The 
 
 ## License
 
-Apache 2.0. See [LICENSE](LICENSE).
+Apache 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright 2026 Tumulty Web Services LLC.
+
+You can use, change and host the code, including for commercial work. The names "Burrow" and "BurrowMQ" and the logos are trademarks and are not covered by the license: see [TRADEMARKS.md](TRADEMARKS.md).
+
+Contributions are welcome under the same license, with a signed-off commit (DCO): see [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).

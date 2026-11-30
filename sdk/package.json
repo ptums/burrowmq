@@ -40,7 +40,8 @@
     "dist",
     "examples/quickstart.mjs",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "engines": {
     "node": ">=18"
