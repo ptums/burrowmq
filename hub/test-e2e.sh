@@ -3,9 +3,11 @@
 #   1. a throwaway NATS operator, account and badges (nsc, in the temp folder only)
 #   2. a self-signed certificate for the name "hub"
 #   3. this hub in Docker (docker-compose.yml), then ./setup-hub.sh
-#   4. a device leaf that dials the hub over TLS with a device badge
-#   5. the SDK makes the lanes and saves 1 message, burrow-sync forwards it
-#   6. the hub's INGEST holds that message exactly once, even after a second forward
+#   4. "burrow up --hub" starts the device store, linked to the hub over TLS with a device badge,
+#      makes the lanes and saves 1 message
+#   5. burrow-sync forwards it
+#   6. the hub's INGEST holds that message exactly once, even after a repeat
+#   7. a new hub link keeps the messages that wait on the device
 # Needs: docker, nsc, nats (CLI), jq, openssl, node, go. Takes about 1 minute.
 # Ports: 2 free ports on 127.0.0.1 only. Nothing is published to other machines.
 set -euo pipefail
@@ -26,7 +28,8 @@ cleanup() {
     kill "$sync_pid" 2>/dev/null || true
     wait "$sync_pid" 2>/dev/null || true
   fi
-  docker rm -f "${project}-leaf" >/dev/null 2>&1 || true
+  docker rm -f "${project}-device" >/dev/null 2>&1 || true
+  docker volume rm "${project}-device" >/dev/null 2>&1 || true
   (cd "$tmp/hub" && docker compose -p "$project" down -v >/dev/null 2>&1) || true
   rm -rf "$tmp"
 }
@@ -92,27 +95,19 @@ if ! nats account info >/dev/null 2>&1; then
 fi
 "$tmp/hub/setup-hub.sh"
 
-say "4. device leaf dials the hub over TLS"
-cat > "$tmp/leaf.conf" <<'EOF'
-server_name: leaf
-port: 4222
-jetstream { store_dir: /data, domain: leaf }
-leafnodes { remotes: [ { url: "nats-leaf://hub:7422", credentials: "/etc/nats/device.creds", tls { ca_file: "/etc/nats/ca.pem" } } ] }
-EOF
-docker run -d --name "${project}-leaf" --network "${project}_default" -p 127.0.0.1:${leaf_port}:4222 \
-  -v "$tmp/leaf.conf:/etc/nats/leaf.conf:ro" -v "$creds/device01.creds:/etc/nats/device.creds:ro" \
-  -v "$tmp/hub/tls/hub.pem:/etc/nats/ca.pem:ro" nats:2.11 -c /etc/nats/leaf.conf >/dev/null
-for _ in $(seq 50); do
-  if docker logs "${project}-leaf" 2>&1 | grep -q "Leafnode connection created"; then
-    break
-  fi
-  sleep 0.2
-done
-docker logs "${project}-leaf" 2>&1 | grep -q "Leafnode connection created"
-echo "leaf connected to hub"
+say "4. burrow up --hub: the device store, linked to the hub"
+# A test-only container name and network, and HOME in the temp folder, so nothing touches a real store.
+up_json=$(cd "$repo/sdk" && HOME="$tmp" BURROW_CONTAINER="${project}-device" BURROW_DOCKER_NETWORK="${project}_default" \
+  node --import tsx src/cli.ts up --port "$leaf_port" --site device01 --json \
+  --hub hub --creds "$creds/device01.creds" --ca "$tmp/hub/tls/hub.pem")
+echo "$up_json" | jq -c '{ok, store, hub, lanes}'
+if [ "$(echo "$up_json" | jq -r .hub.connected)" != "true" ]; then
+  echo "FAIL: the store did not link to the hub"
+  docker logs "${project}-device" 2>&1 | tail -20
+  exit 1
+fi
 
-say "5. SDK saves 1 message, burrow-sync forwards it"
-(cd "$repo/sdk" && node --import tsx src/cli.ts up --port "$leaf_port" --site device01 --json) | jq -c '{ok, store, lanes}'
+say "5. burrow-sync forwards the message"
 (cd "$repo/sync" && go build -o "$tmp/burrow-sync" .)
 BURROW_SOURCE_URL=nats://127.0.0.1:${leaf_port} "$tmp/burrow-sync" >"$tmp/sync.log" 2>&1 &
 sync_pid=$!
@@ -137,5 +132,25 @@ if [ "$(count)" = "1" ] && [ "$subject" = "ingest.device01.critical.burrow.hello
 else
   echo "FAIL"
   cat "$tmp/sync.log"
+  exit 1
+fi
+
+say "7. a new hub link keeps waiting messages, and an unreachable hub is not an error"
+kill "$sync_pid" 2>/dev/null || true
+wait "$sync_pid" 2>/dev/null || true
+sync_pid=""
+# The leaf is local, with no badge: drop the hub admin badge for this 1 publish.
+env -u NATS_CREDS nats -s "nats://127.0.0.1:${leaf_port}" pub site.device01.bulk.readings.temp '{"celsius":61}' >/dev/null
+relink_json=$(cd "$repo/sdk" && HOME="$tmp" BURROW_CONTAINER="${project}-device" BURROW_DOCKER_NETWORK="${project}_default" \
+  node --import tsx src/cli.ts up --port "$leaf_port" --site device01 --json \
+  --hub nowhere.invalid --creds "$creds/device01.creds")
+echo "$relink_json" | jq -c '{ok, store, hub, lanes}'
+store=$(echo "$relink_json" | jq -r .store)
+connected=$(echo "$relink_json" | jq -r .hub.connected)
+bulk=$(echo "$relink_json" | jq -r '.lanes[] | select(.lane == "bulk") | .waiting')
+if [ "$store" = "relinked" ] && [ "$connected" = "false" ] && [ "$bulk" = "1" ]; then
+  echo "PASS: relinked to a new hub, the waiting message is still on the device"
+else
+  echo "FAIL: expected store=relinked, connected=false, bulk waiting=1"
   exit 1
 fi
