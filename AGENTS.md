@@ -23,9 +23,11 @@ Status: early prototype (0.x). The API may change.
 ## Correct use
 
 ```bash
-docker run -d --name burrow-device -p 4222:4222 -v burrow-device:/data nats:2.11 -js -sd /data
+npx @burrowmq/sdk up --json   # starts the device store in Docker, makes the lanes, saves 1 test message
 npm install @burrowmq/sdk
 ```
+
+`up` prints 1 JSON object. On success: `ok: true`, the store URL, the lanes and the saved message. On failure: `ok: false`, an `error` code (`no_docker`, `jetstream_off`, `port_mismatch`, `site_mismatch`) and a `fix`. It is safe to run again. Without Docker, start any NATS server with JetStream on the port first (`nats-server -js -sd ./burrow-data`), and `up` uses it. `status` shows what waits to sync, and `down` stops the store with the messages kept on disk. Needs SDK 0.3.0 or newer.
 
 ```js
 import { Burrow } from "@burrowmq/sdk";
@@ -84,4 +86,4 @@ Never commit build output (`sdk/dist/`, the `sync/burrow-sync` binary) or secret
 
 More: https://burrowmq.com/llms.txt · https://burrowmq.com/index.md
 
-Last checked: 2026-11-23.
+Last checked: 2026-11-29.

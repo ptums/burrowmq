@@ -75,4 +75,5 @@ jobs:
           cache-dependency-path: sdk/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
+      - run: pnpm test
 

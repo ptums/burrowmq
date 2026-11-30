@@ -8,12 +8,20 @@ Built on [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream). Apache 
 
 > **Status: early preview (0.x).** The API may change. Tested results, known gaps and prices: [AGENTS.md](https://github.com/ptums/burrowmq/blob/main/AGENTS.md) and [burrowmq.com](https://burrowmq.com).
 
-## Quick start (5 minutes)
+## Quick start (1 minute)
 
-1. Run a NATS server with JetStream on the device. With Docker:
+1. Start the device store (Node 18 or newer, and Docker):
 
    ```bash
-   docker run -d --name burrow-device -p 4222:4222 -v burrow-device:/data nats:2.11 -js -sd /data
+   npx @burrowmq/sdk up
+   ```
+
+   This starts a NATS server with JetStream in Docker (the `burrow-device` container, on `127.0.0.1:4222` only), makes the 2 lanes and saves 1 test message. Run it again and the message is kept once. Add `--json` for 1 line of JSON. `npx @burrowmq/sdk status` shows what waits to sync, and `npx @burrowmq/sdk down` stops the store (the messages stay on disk).
+
+   No Docker? Run any NATS server with JetStream on the port first (`nats-server -js -sd ./burrow-data`), and `up` uses it. The same thing by hand:
+
+   ```bash
+   docker run -d --name burrow-device -p 127.0.0.1:4222:4222 -v burrow-device:/data nats:2.11 -js -sd /data
    ```
 
 2. Install the SDK in your project (Node 18 or newer):
