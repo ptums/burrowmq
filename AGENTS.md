@@ -52,6 +52,8 @@ Rules that keep it correct:
 5. Moving messages to the cloud is the job of `burrow-sync` (Go, in `sync/`), which runs next to the device's NATS server and needs hub access.
 6. Upgrading a device from SDK 0.1.2 or older: run `migrateLanes()` once (see `sdk/README.md`).
 
+Framework examples: `examples/ai-sdk/` (Vercel AI SDK v7). `burrow-tool.ts` is 1 tool, `sendToCloud`, that an agent calls to send a message through Burrow. It returns `saved: false` instead of throwing when the device store did not save the message. Tested in CI against a real device store.
+
 ## What is tested
 
 Field test on a real device (an Ubuntu PC on a home network, hub on AWS in Ohio), 2026-11-21 to 2026-11-23:

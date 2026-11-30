@@ -47,6 +47,8 @@ A full example is in `examples/quickstart.mjs`.
 
 `examples/field-agent.mjs` is a small AI agent for a Linux device. It reads the CPU temperature and load, asks an on-site model (Ollama) whether each reading is normal, a warning or an alert, and falls back to simple rules when the model does not answer. Readings go in the bulk lane, and alerts also go in the critical lane.
 
+Inside an agent framework: [`examples/ai-sdk`](https://github.com/ptums/burrowmq/tree/main/examples/ai-sdk) at the repo root gives a Vercel AI SDK agent a `sendToCloud` tool backed by Burrow, with the model on the device (Ollama).
+
 ## API
 
 ### `Burrow.connect(options)`
