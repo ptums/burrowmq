@@ -7,3 +7,8 @@ node_modules/
 *.pem
 sdk/dist/
 sync/burrow-sync
+
+# Hub secrets and local settings
+hub/.env
+hub/tls/
+hub/resolver.conf

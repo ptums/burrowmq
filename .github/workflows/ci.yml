@@ -77,6 +77,32 @@ jobs:
       - run: pnpm run check
       - run: pnpm test
 
+  hub:
+    name: Hub end to end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: sync/go.mod
+          cache-dependency-path: sync/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: sdk/pnpm-lock.yaml
+      - name: Install nsc and the nats CLI
+        run: |
+          go install github.com/nats-io/nsc/v2@v2.15.0
+          go install github.com/nats-io/natscli/nats@v0.5.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+        working-directory: sdk
+      - run: hub/test-e2e.sh
+
   example-ai-sdk:
     name: Example (Vercel AI SDK)
     runs-on: ubuntu-latest
