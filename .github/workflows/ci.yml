@@ -77,3 +77,22 @@ jobs:
       - run: pnpm run check
       - run: pnpm test
 
+  example-ai-sdk:
+    name: Example (Vercel AI SDK)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/ai-sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: examples/ai-sdk/package-lock.json
+      - name: Start a device store (NATS with JetStream)
+        run: docker run -d --name burrow-device -p 127.0.0.1:4222:4222 nats:2.11 -js
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
