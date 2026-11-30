@@ -1,0 +1,20 @@
+# The Burrow hub under systemd, for a server without Docker (for example a small VM).
+# Install: /etc/systemd/system/nats.service, then: systemctl daemon-reload && systemctl enable --now nats
+# Settings: /etc/nats/hub.env, with the BURROW_HUB_* lines from ../../.env.example
+# (use BURROW_HUB_LISTEN=127.0.0.1:4222 and BURROW_HUB_STORE=/var/lib/nats).
+[Unit]
+Description=Burrow hub (NATS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=nats
+EnvironmentFile=/etc/nats/hub.env
+ExecStart=/usr/local/bin/nats-server -c /etc/nats/hub.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=2
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

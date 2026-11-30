@@ -1,0 +1,27 @@
+# The Burrow hub in Docker, on any Linux server with Docker.
+#   cp .env.example .env   (then set BURROW_HUB_ADVERTISE)
+#   docker compose up -d
+#   ./setup-hub.sh         (once, to make the INGEST stream)
+# Before you start: resolver.conf and tls/hub.pem + tls/hub.key must exist (README.md).
+services:
+  hub:
+    image: nats:2.11
+    command: ["-c", "/etc/nats/hub.conf"]
+    restart: unless-stopped
+    environment:
+      BURROW_HUB_NAME: ${BURROW_HUB_NAME:-hub}
+      BURROW_HUB_LISTEN: ${BURROW_HUB_LISTEN:-0.0.0.0:4222}
+      BURROW_HUB_STORE: ${BURROW_HUB_STORE:-/data}
+      BURROW_HUB_MAX_FILE: ${BURROW_HUB_MAX_FILE:-10GB}
+      BURROW_HUB_ADVERTISE: ${BURROW_HUB_ADVERTISE:?set BURROW_HUB_ADVERTISE in .env}
+    volumes:
+      - ./hub.conf:/etc/nats/hub.conf:ro
+      - ./resolver.conf:/etc/nats/resolver.conf:ro
+      - ${BURROW_HUB_TLS_DIR:-./tls}:/etc/nats/tls:ro
+      - hub-data:/data
+    ports:
+      - "7422:7422"            # leaf port: devices dial this, over TLS
+      - "127.0.0.1:4222:4222"  # client port: this server only. Reach it with an SSH tunnel
+
+volumes:
+  hub-data:
