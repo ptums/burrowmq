@@ -18,6 +18,8 @@ Built on [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream). Apache 
 
    This starts a NATS server with JetStream in Docker (the `burrow-device` container, on `127.0.0.1:4222` only), makes the 2 lanes and saves 1 test message. Run it again and the message is kept once. Add `--json` for 1 line of JSON. `npx @burrowmq/sdk status` shows what waits to sync, and `npx @burrowmq/sdk down` stops the store (the messages stay on disk).
 
+   To link the store to a hub, add `--hub <address> --creds <device badge>`. The hub can be the hosted one or [your own, on any cloud](https://github.com/ptums/burrowmq/tree/main/hub). Only the address and the badge change.
+
    No Docker? Run any NATS server with JetStream on the port first (`nats-server -js -sd ./burrow-data`), and `up` uses it. The same thing by hand:
 
    ```bash
@@ -104,6 +106,8 @@ If a lane still has messages waiting when time runs out, `migrateLanes()` puts t
 
 ## Changes
 
+- **0.4.0.** `up --hub <address> --creds <file>` links the device store to a hub, hosted or your own (`--ca <file>` for your own CA). The result shows `hub: { url, connected }`, and changing the hub keeps the waiting messages.
+- **0.3.0.** `npx @burrowmq/sdk up`, `status` and `down`: the device store in Docker in 1 command.
 - **0.2.0.** Lanes use work-queue retention, so a message leaves the device disk once the hub confirms it (it was kept forever before). The bulk lane is capped at 5 GB by default (`bulkMaxBytes`), and the oldest bulk is dropped first. New: `migrateLanes()` for lanes made by 0.1.2 or older, and a warning when such lanes are found.
 
 ## How the device reaches the cloud

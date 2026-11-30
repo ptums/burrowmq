@@ -59,13 +59,21 @@ NATS_URL=nats://127.0.0.1:4222 NATS_CREDS=<path to admin.creds> ./setup-hub.sh
 
 It prints `OK: the hub is ready for devices`.
 
-**5. Point a device at it.** The device's leaf dials your hub with its badge:
+**5. Point a device at it.** On the device, with its badge (SDK 0.4.0, not on npm yet):
+
+```bash
+npx @burrowmq/sdk up --hub hub.example.com --creds device01.creds
+```
+
+The device store's leaf now dials your hub. The output shows `hub.connected`. If the hub is not reachable, `up` still works and messages wait on the device. If your certificate comes from your own CA, add `--ca ca.pem`. With a public CA such as Let's Encrypt, the system CA store may be enough with no CA file, but this repo has not tested that yet.
+
+Running your own NATS server on the device? Add the same link to its config:
 
 ```text
 leafnodes { remotes: [ { url: "nats-leaf://hub.example.com:7422", credentials: "/etc/nats/device01.creds" } ] }
 ```
 
-If your certificate comes from your own CA, add `tls { ca_file: "/etc/nats/ca.pem" }` to the remote, as `test-e2e.sh` does. With a public CA such as Let's Encrypt, the system CA store may be enough with no `ca_file`, but this repo has not tested that yet. Then run burrow-sync on the device (`../sync`). Messages arrive in INGEST on subjects `ingest.<site>.<lane>.<topic>`.
+Then run burrow-sync on the device (`../sync`). Messages arrive in INGEST on subjects `ingest.<site>.<lane>.<topic>`.
 
 ## Test it on your machine
 
