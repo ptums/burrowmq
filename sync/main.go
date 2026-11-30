@@ -1,4 +1,15 @@
 // burrow-sync version 1: moves every lane from the device to the cloud, critical first.
+//
+// Settings (environment variables, all optional):
+//
+//	BURROW_SOURCE_URL  the NATS server that holds the lanes (default nats://localhost:4223, the device leaf)
+//	BURROW_TARGET_URL  where to send; empty means through the source server, the normal device setup
+//	BURROW_LANES       the streams to drain, most important first (default CRITICAL,BULK)
+//	BURROW_CONSUMER    our bookmark in each stream (default sync)
+//	BURROW_GATEWAY     a name for this relay; when set, each message gets a Burrow-Gateway header
+//
+// Relay mode: a site hub (for example a home hub with many leafs) drains its own INGEST stream
+// to the cloud hub. Messages already named ingest.<site>... keep their subject and their ID.
 package main
 
 import (
@@ -6,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 	"time"
 
@@ -14,12 +26,10 @@ import (
 )
 
 const (
-	leafURL   = "nats://localhost:4223" // the device's own NATS server
-	consumer  = "sync"                  // our bookmark in each lane
-	batchSize = 10                      // messages per batch
-	minWait   = 1 * time.Second         // first wait after a failure
-	maxWait   = 30 * time.Second        // longest wait after many failures
-	idleWait  = 500 * time.Millisecond  // pause when every lane is empty
+	batchSize = 10                     // messages per batch
+	minWait   = 1 * time.Second        // first wait after a failure
+	maxWait   = 30 * time.Second       // longest wait after many failures
+	idleWait  = 500 * time.Millisecond // pause when every lane is empty
 )
 
 type inFlight struct {
@@ -28,19 +38,52 @@ type inFlight struct {
 }
 
 // The lanes, most important first. A lane is sent only when every lane above it is empty.
-var lanes = []string{"CRITICAL", "BULK"}
+var lanes = strings.Split(env("BURROW_LANES", "CRITICAL,BULK"), ",")
+
+var (
+	sourceURL = env("BURROW_SOURCE_URL", "nats://localhost:4223")
+	targetURL = env("BURROW_TARGET_URL", "")
+	consumer  = env("BURROW_CONSUMER", "sync")
+	gateway   = env("BURROW_GATEWAY", "")
+)
+
+// reportConn carries batch reports for the lab dashboard. It is always the source server.
+var reportConn *nats.Conn
+
+// env reads 1 setting, with a default when it is not set.
+func env(name, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(name)); v != "" {
+		return v
+	}
+	return fallback
+}
 
 func main() {
-	// 1. Connect to the device only. The device never talks to the hub directly.
-	nc, err := nats.Connect(leafURL, nats.MaxReconnects(-1))
+	// 1. Connect to the source. On a device that is the leaf, and the device never talks to the hub directly.
+	nc, err := nats.Connect(sourceURL, nats.MaxReconnects(-1))
 	if err != nil {
 		log.Fatalf("connect: %v", err)
 	}
 	defer nc.Close()
+	reportConn = nc
 
-	js, err := jetstream.New(nc)
+	src, err := jetstream.New(nc)
 	if err != nil {
 		log.Fatalf("jetstream: %v", err)
+	}
+
+	// Where messages go. By default through the same server; in relay mode a second connection.
+	js := src
+	if targetURL != "" {
+		tc, err := nats.Connect(targetURL, nats.MaxReconnects(-1))
+		if err != nil {
+			log.Fatalf("connect target: %v", err)
+		}
+		defer tc.Close()
+		js, err = jetstream.New(tc)
+		if err != nil {
+			log.Fatalf("jetstream target: %v", err)
+		}
 	}
 
 	ctx := context.Background()
@@ -48,13 +91,17 @@ func main() {
 	// Find our bookmark in each lane, in the same order as lanes.
 	var consumers []jetstream.Consumer
 	for _, lane := range lanes {
-		cons, err := js.Consumer(ctx, lane, consumer)
+		cons, err := src.Consumer(ctx, lane, consumer)
 		if err != nil {
 			log.Fatalf("find consumer %s/%s: %v", lane, consumer, err)
 		}
 		consumers = append(consumers, cons)
 	}
-	log.Printf("burrow-sync v1 started: %v -> hub, batches of %d", lanes, batchSize)
+	mode := "device"
+	if targetURL != "" {
+		mode = "relay"
+	}
+	log.Printf("burrow-sync v1 started (%s): %v -> hub, batches of %d", mode, lanes, batchSize)
 
 	// How long to wait after a failed batch. It doubles after each failure and resets after a success.
 	wait := minWait
@@ -164,7 +211,7 @@ func report(js jetstream.JetStream, r batchReport) {
 	if err != nil {
 		return
 	}
-	_ = js.Conn().Publish("burrow.sync.batch", body)
+	_ = reportConn.Publish("burrow.sync.batch", body)
 }
 
 // forward publishes 1 device message to the hub's INGEST stream and sends and does not wait
@@ -174,14 +221,8 @@ func forward(js jetstream.JetStream, msg jetstream.Msg, lane string) (jetstream.
 		return nil, err
 	}
 
-	// site.device01.bulk.logs.app -> ingest.device01.bulk.logs.app
-	subject := "ingest." + strings.TrimPrefix(msg.Subject(), "site.")
-
-	// The same message always gets the same ID, so if we send it twice the hub keeps 1 copy.
-	id := msg.Headers().Get(jetstream.MsgIDHeader)
-	if id == "" {
-		id = fmt.Sprintf("%s-%d", lane, meta.Sequence.Stream)
-	}
+	subject := hubSubject(msg.Subject())
+	id := messageID(msg.Headers().Get(jetstream.MsgIDHeader), subject, lane, meta.Sequence.Stream)
 
 	out := &nats.Msg{Subject: subject, Data: msg.Data(), Header: nats.Header{}}
 	for key, values := range msg.Headers() {
@@ -190,7 +231,37 @@ func forward(js jetstream.JetStream, msg jetstream.Msg, lane string) (jetstream.
 		}
 		out.Header[key] = values
 	}
-	out.Header.Set("Burrow-Sent-At", meta.Timestamp.UTC().Format(time.RFC3339Nano)) // the device's original time
+	// The device's original time. A relay keeps the time the first hop already set.
+	if out.Header.Get("Burrow-Sent-At") == "" {
+		out.Header.Set("Burrow-Sent-At", meta.Timestamp.UTC().Format(time.RFC3339Nano))
+	}
+	if gateway != "" {
+		out.Header.Set("Burrow-Gateway", gateway)
+	}
 
 	return js.PublishMsgAsync(out, jetstream.WithMsgID(id))
+}
+
+// hubSubject names a message on the hub.
+// site.device01.bulk.logs.app -> ingest.device01.bulk.logs.app. A relay's messages already start
+// with ingest., so they keep their subject.
+func hubSubject(subject string) string {
+	if strings.HasPrefix(subject, "ingest.") {
+		return subject
+	}
+	return "ingest." + strings.TrimPrefix(subject, "site.")
+}
+
+// messageID is the ID the hub uses to drop doubles. The same message always gets the same ID,
+// so if we send it twice the hub keeps 1 copy. A message without an ID gets one from its site,
+// lane and place in the lane. The site is part of it, because 2 sites can share 1 hub.
+func messageID(existing, hubSubject, lane string, seq uint64) string {
+	if existing != "" {
+		return existing
+	}
+	site := "unknown"
+	if parts := strings.Split(hubSubject, "."); len(parts) > 1 && parts[1] != "" {
+		site = parts[1]
+	}
+	return fmt.Sprintf("%s-%s-%d", site, lane, seq)
 }
