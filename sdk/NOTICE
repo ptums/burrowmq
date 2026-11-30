@@ -1,0 +1,14 @@
+Burrow
+Copyright 2026 Tumulty Web Services LLC
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+"Burrow" and "BurrowMQ" are trademarks of Tumulty Web Services LLC. The Apache
+License does not grant permission to use these names or logos, except as
+needed to describe where the work came from and to reproduce this NOTICE file.
+See TRADEMARKS.md.
+
+This product is built on NATS (https://nats.io), which is licensed under the
+Apache License, Version 2.0. NATS is a project of the Cloud Native Computing
+Foundation. Burrow is not made by or endorsed by the NATS project, Synadia or
+the CNCF.
