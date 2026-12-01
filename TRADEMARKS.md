@@ -22,7 +22,7 @@ To ask: open an issue in this repo with the title "Trademark request", or write 
 
 ## Hosting Burrow for others
 
-You may host the Burrow code for other people under your own brand. Many projects work this way, and the license allows it. Use your own name for the service, and you can say it "runs Burrow" or is "compatible with Burrow". The official hosted hub at burrowmq.com is run by Tumulty Web Services LLC.
+You may host the Burrow code for other people under your own brand. Many projects work this way, and the license allows it. Use your own name for the service, and you can say it "runs Burrow" or is "compatible with Burrow".
 
 ## Other names in this project
 

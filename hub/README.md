@@ -2,7 +2,7 @@
 
 The hub is the cloud end of Burrow. Devices keep messages on their own disk and sync them here when the link is up. The hub is a plain NATS server with JetStream, so it runs on any cloud or on your own hardware. Nothing in Burrow is tied to 1 provider.
 
-You can use the hosted hub at `hub.burrowmq.com` instead (see [burrowmq.com](https://burrowmq.com)), or run this one. The device side is the same either way: only the hub address and the device badge change.
+Burrow does not sell a hosted hub: this folder is how you run one.
 
 ```text
   Device                                       Your hub (any Linux server)
@@ -86,5 +86,4 @@ It needs Docker, nsc, the nats CLI, jq, openssl, Node and Go, and takes about 1 
 ## Limits
 
 - 1 hub server keeps 1 copy of each message and has no uptime promise. For production, run a 3-server JetStream cluster.
-- Account limits, usage metering and the web console of the hosted hub are not in this folder.
 - Running your own hub is free under the Apache License 2.0. Offering it to others under the Burrow name needs permission: see [../TRADEMARKS.md](../TRADEMARKS.md).

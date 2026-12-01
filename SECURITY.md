@@ -11,7 +11,7 @@ Please include what you found, the steps to reproduce it, and the SDK or burrow-
 - `@burrowmq/sdk` (the `sdk/` folder) and the `burrow` command.
 - `burrow-sync` (the `sync/` folder).
 - The hub configuration in this repo.
-- The hosted hub at `hub.burrowmq.com`. Do not test it with traffic that could harm other users, and do not read data that is not yours.
+- Burrow's own lab hub at `hub.burrowmq.com`. Do not test it with traffic that could harm it, and do not read data that is not yours.
 
 ## Supported versions
 

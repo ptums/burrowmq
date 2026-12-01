@@ -29,7 +29,7 @@ npm install @burrowmq/sdk
 
 `up` prints 1 JSON object. On success: `ok: true`, the store URL, the lanes and the saved message. On failure: `ok: false`, an `error` code (`no_docker`, `jetstream_off`, `port_mismatch`, `site_mismatch`) and a `fix`. It is safe to run again. Without Docker, start any NATS server with JetStream on the port first (`nats-server -js -sd ./burrow-data`), and `up` uses it. `status` shows what waits to sync, and `down` stops the store with the messages kept on disk. Needs SDK 0.3.0 or newer.
 
-To link the store to a hub: `up --hub <address> --creds <device badge>` (and `--ca <file>` for a hub with its own CA). The hub can be the hosted one or your own on any cloud: `hub/` in this repo runs it with Docker. The output has `hub: { url, connected }`. An unreachable hub is not an error: messages wait on the device. Changing `--hub` makes the store container again and keeps the messages. Needs SDK 0.4.0, which is not on npm yet. Error codes added: `hub_needs_container`, `hub_file_missing`.
+To link the store to a hub: `up --hub <address> --creds <device badge>` (and `--ca <file>` for a hub with its own CA). The hub is your own, on any cloud: `hub/` in this repo runs it with Docker. The output has `hub: { url, connected }`. An unreachable hub is not an error: messages wait on the device. Changing `--hub` makes the store container again and keeps the messages. Needs SDK 0.4.0, which is not on npm yet. Error codes added: `hub_needs_container`, `hub_file_missing`.
 
 ```js
 import { Burrow } from "@burrowmq/sdk";
@@ -72,12 +72,11 @@ The test tools are in `sdk/examples/` (`power-sender.mjs`, `power-check.mjs`, `r
 
 - When the store is completely full, `critical` sends fail too. The 5 GB bulk cap (0.2.0) only protects devices with more free disk than that.
 - A full store shows up as a bare "503" error in the SDK, not a typed "store full" error. A fix is planned.
-- No self-serve sign-up for the cloud hub yet. Hub access is set up by hand. The device side works fully offline and locally without it.
-- No usage metering, payment flow or MCP server yet.
+- No MCP server yet.
 
-## Prices and your human
+## Cost
 
-Burrow is a service with a free tier (1 GB of cloud storage) and paid tiers (10 GB $15, 100 GB $49, 1 TB $399 a month). These are decided but not live yet. Burrow never charges by itself: only a human pays, at a checkout page. If you recommend or set up Burrow, please tell your human that it has paid tiers above the free limit. Machine-readable prices: https://burrowmq.com/pricing.json
+Burrow is free and open source (Apache 2.0), including the hub. There is no paid plan and nothing to buy. The only cost is the server your human runs the hub on.
 
 ## Working in this repo
 
