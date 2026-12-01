@@ -26,7 +26,7 @@ Use `../docker-compose.yml`. It runs on any server with Docker: AWS EC2 or Light
 
 ## Example: AWS Lightsail
 
-The hosted hub at `hub.burrowmq.com` runs this way today: the systemd recipe on 1 Lightsail server (Ubuntu 24.04, 512 MB, about $5 a month).
+Burrow's own lab hub at `hub.burrowmq.com` runs this way today: the systemd recipe on 1 Lightsail server (Ubuntu 24.04, 512 MB, about $5 a month).
 
 - Firewall: 7422 from anywhere, 80 from anywhere (certbot renewals only), 22 from your own IP only.
 - A static IP, with an A record for the hub's name.

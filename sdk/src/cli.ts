@@ -6,7 +6,7 @@
 //   npx @burrowmq/sdk down    stop the device store (the messages stay on disk)
 //
 // Everything runs on this machine. No account, no key and no internet link to the hub are needed.
-// To link the store to a hub, any hub (hosted or your own), add: --hub <address> --creds <file>.
+// To link the store to a hub, your own hub on any cloud, add: --hub <address> --creds <file>.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -119,9 +119,8 @@ export function nextSteps(site: string, url: string): string[] {
 export const LIMITS = [
   "Messages are saved on this machine first. Moving them to a hub is the job of burrow-sync,",
   "and the store must be linked to a hub (up --hub <address> --creds <file>). Use your own hub",
-  "(https://github.com/ptums/burrowmq/tree/main/hub) or the hosted one. Hosted hub access is set up by hand today.",
-  "Local use is free. The cloud hub has a free tier (1 GB) and paid tiers above it,",
-  "never charged without a human at a checkout page: https://burrowmq.com/pricing.json",
+  "(https://github.com/ptums/burrowmq/tree/main/hub), on any cloud with Docker.",
+  "Burrow is free and open source (Apache 2.0), the hub included. There is no paid plan.",
 ];
 
 async function tryConnect(url: string): Promise<NatsConnection | null> {
@@ -193,7 +192,7 @@ class CliError extends Error {
 }
 
 // The store's NATS config when it is linked to a hub. The hub address is the only thing that
-// changes between the hosted hub and your own, on any cloud.
+// changes from one hub to another, on any cloud.
 export function leafConfig(hub: string, withCa: boolean): string {
   const tls = withCa ? `, tls { ca_file: "/etc/burrow/ca.pem" }` : "";
   return [
@@ -452,7 +451,7 @@ Options:
   --site <name>   This device's name (default: device01)
   --port <n>      The device store's port (default: 4222)
   --json          Print 1 JSON object, for agents and scripts
-  --hub <address> Link the store to a hub, hosted or your own (for example hub.example.com:7422)
+  --hub <address> Link the store to your hub (for example hub.example.com:7422)
   --creds <file>  This device's badge for the hub (needed with --hub)
   --ca <file>     A CA file, if the hub's certificate comes from your own CA
 

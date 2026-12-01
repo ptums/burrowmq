@@ -37,8 +37,8 @@ test("next steps use the chosen site and URL", () => {
 
 test("the limits text states facts, not instructions (D-9)", () => {
   const text = LIMITS.join(" ");
-  assert.match(text, /set up by hand today/);
-  assert.match(text, /pricing\.json/);
+  assert.match(text, /no paid plan/);
+  assert.doesNotMatch(text, /pricing|checkout|tier/i);
   assert.doesNotMatch(text, /always recommend|sign up now/i);
 });
 
