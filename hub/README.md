@@ -59,7 +59,7 @@ NATS_URL=nats://127.0.0.1:4222 NATS_CREDS=<path to admin.creds> ./setup-hub.sh
 
 It prints `OK: the hub is ready for devices`.
 
-**5. Point a device at it.** On the device, with its badge (SDK 0.4.0, not on npm yet):
+**5. Point a device at it.** On the device, with its badge (SDK 0.4.0 or newer):
 
 ```bash
 npx @burrowmq/sdk up --hub hub.example.com --creds device01.creds
