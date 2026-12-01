@@ -29,7 +29,7 @@ npm install @burrowmq/sdk
 
 `up` prints 1 JSON object. On success: `ok: true`, the store URL, the lanes and the saved message. On failure: `ok: false`, an `error` code (`no_docker`, `jetstream_off`, `port_mismatch`, `site_mismatch`) and a `fix`. It is safe to run again. Without Docker, start any NATS server with JetStream on the port first (`nats-server -js -sd ./burrow-data`), and `up` uses it. `status` shows what waits to sync, and `down` stops the store with the messages kept on disk. Needs SDK 0.3.0 or newer.
 
-To link the store to a hub: `up --hub <address> --creds <device badge>` (and `--ca <file>` for a hub with its own CA). The hub is your own, on any cloud: `hub/` in this repo runs it with Docker. The output has `hub: { url, connected }`. An unreachable hub is not an error: messages wait on the device. Changing `--hub` makes the store container again and keeps the messages. Needs SDK 0.4.0, which is not on npm yet. Error codes added: `hub_needs_container`, `hub_file_missing`.
+To link the store to a hub: `up --hub <address> --creds <device badge>` (and `--ca <file>` for a hub with its own CA). The hub is your own, on any cloud: `hub/` in this repo runs it with Docker. The output has `hub: { url, connected }`. An unreachable hub is not an error: messages wait on the device. Changing `--hub` makes the store container again and keeps the messages. Needs SDK 0.4.0 or newer. Error codes added: `hub_needs_container`, `hub_file_missing`.
 
 ```js
 import { Burrow } from "@burrowmq/sdk";
