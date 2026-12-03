@@ -5,7 +5,7 @@
 //	BURROW_SOURCE_URL  the NATS server that holds the lanes (default nats://localhost:4223, the device leaf)
 //	BURROW_TARGET_URL  where to send; empty means through the source server, the normal device setup
 //	BURROW_LANES       the streams to drain, most important first (default CRITICAL,BULK)
-//	BURROW_CONSUMER    our bookmark in each stream (default sync)
+//	BURROW_CONSUMER    our bookmark in each stream. Default: found in each lane (see findConsumer)
 //	BURROW_GATEWAY     a name for this relay; when set, each message gets a Burrow-Gateway header
 //
 // Relay mode: a site hub (for example a home hub with many leafs) drains its own INGEST stream
@@ -15,9 +15,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -30,6 +32,7 @@ const (
 	minWait   = 1 * time.Second        // first wait after a failure
 	maxWait   = 30 * time.Second       // longest wait after many failures
 	idleWait  = 500 * time.Millisecond // pause when every lane is empty
+	checkWait = 10 * time.Second       // how often to check, while idle, that our bookmarks still exist
 )
 
 type inFlight struct {
@@ -43,7 +46,7 @@ var lanes = strings.Split(env("BURROW_LANES", "CRITICAL,BULK"), ",")
 var (
 	sourceURL = env("BURROW_SOURCE_URL", "nats://localhost:4223")
 	targetURL = env("BURROW_TARGET_URL", "")
-	consumer  = env("BURROW_CONSUMER", "sync")
+	consumer  = env("BURROW_CONSUMER", "")
 	gateway   = env("BURROW_GATEWAY", "")
 )
 
@@ -91,9 +94,9 @@ func main() {
 	// Find our bookmark in each lane, in the same order as lanes.
 	var consumers []jetstream.Consumer
 	for _, lane := range lanes {
-		cons, err := src.Consumer(ctx, lane, consumer)
+		cons, err := findConsumer(ctx, src, lane)
 		if err != nil {
-			log.Fatalf("find consumer %s/%s: %v", lane, consumer, err)
+			log.Fatalf("find consumer in %s: %v", lane, err)
 		}
 		consumers = append(consumers, cons)
 	}
@@ -105,6 +108,7 @@ func main() {
 
 	// How long to wait after a failed batch. It doubles after each failure and resets after a success.
 	wait := minWait
+	lastCheck := time.Now()
 
 	// 2. Loop forever: send 1 batch from the most important lane that has work, then start again from the top.
 	for {
@@ -115,6 +119,13 @@ func main() {
 			if sent > 0 || failed {
 				break
 			}
+		}
+
+		// A bookmark can be replaced while we run (migrateLanes() renames "sync" to "sync-<site>").
+		// Then fetches fail or come back empty, so check after a failure, and now and then while idle.
+		if failed || time.Since(lastCheck) > checkWait {
+			refind(ctx, src, consumers)
+			lastCheck = time.Now()
 		}
 
 		if failed {
@@ -163,6 +174,11 @@ func sendBatch(ctx context.Context, js jetstream.JetStream, cons jetstream.Consu
 		flights = append(flights, inFlight{msg, future})
 	}
 
+	if err := batch.Error(); err != nil && !errors.Is(err, jetstream.ErrNoMessages) {
+		log.Printf("%s: fetch ended with an error, will retry: %v", lane, err)
+		failed = true
+	}
+
 	sent := 0
 	for _, f := range flights {
 		if failed {
@@ -193,6 +209,72 @@ func sendBatch(ctx context.Context, js jetstream.JetStream, cons jetstream.Consu
 		report(js, batchReport{Lane: lane, Sent: sent, Failed: failed, Start: start.UnixMilli(), Ms: time.Since(start).Milliseconds()})
 	}
 	return sent, failed
+}
+
+// findConsumer finds our bookmark in 1 lane. BURROW_CONSUMER names it, if set. Otherwise it is
+// the lane's "sync-<site>" consumer (SDK 0.5.0 and newer), or "sync" on lanes made before that.
+func findConsumer(ctx context.Context, src jetstream.JetStream, lane string) (jetstream.Consumer, error) {
+	if consumer != "" {
+		return src.Consumer(ctx, lane, consumer)
+	}
+	stream, err := src.Stream(ctx, lane)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	lister := stream.ConsumerNames(ctx)
+	for name := range lister.Name() {
+		names = append(names, name)
+	}
+	if err := lister.Err(); err != nil {
+		return nil, err
+	}
+	name := pickConsumer(names)
+	if name == "" {
+		return nil, fmt.Errorf("no sync consumer (found %v)", names)
+	}
+	return stream.Consumer(ctx, name)
+}
+
+// pickConsumer chooses our bookmark from a lane's consumer names: a "sync-<site>" name first, then
+// the old shared "sync". A lane holds 1 site, so there is at most 1 "sync-" name; if there are
+// more, the first in order wins, so the choice is the same every time.
+func pickConsumer(names []string) string {
+	var site []string
+	legacy := false
+	for _, n := range names {
+		if strings.HasPrefix(n, "sync-") {
+			site = append(site, n)
+		}
+		if n == "sync" {
+			legacy = true
+		}
+	}
+	if len(site) > 0 {
+		sort.Strings(site)
+		return site[0]
+	}
+	if legacy {
+		return "sync"
+	}
+	return ""
+}
+
+// refind looks up any bookmark that no longer exists and replaces it in consumers.
+func refind(ctx context.Context, src jetstream.JetStream, consumers []jetstream.Consumer) {
+	for i, cons := range consumers {
+		_, err := cons.Info(ctx)
+		if !errors.Is(err, jetstream.ErrConsumerNotFound) {
+			continue
+		}
+		found, err := findConsumer(ctx, src, lanes[i])
+		if err != nil {
+			log.Printf("%s: our consumer is gone and no new one was found, will retry: %v", lanes[i], err)
+			continue
+		}
+		consumers[i] = found
+		log.Printf("%s: now using consumer %s", lanes[i], found.CachedInfo().Name)
+	}
 }
 
 // batchReport describes 1 batch, for the lab dashboard's batch timeline.
