@@ -81,6 +81,19 @@ Sends anything still in flight to the device, then closes the connection.
 
 A message stays on the device only until the hub confirms it. The lanes use work-queue retention: once burrow-sync forwards a message and the hub acks it, it leaves the device disk. A waiting message takes about 370 bytes of disk for 200 bytes of data. A long outage fills at most `bulkMaxBytes` of bulk, plus the critical backlog.
 
+## Upgrading from 0.4.0 or older
+
+SDK 0.4.0 and older gave burrow-sync the same bookmark name on every device: the `sync` consumer. An ack is a NATS message whose subject holds the lane, the consumer name and a message number. If 2 devices share a hub and the link does not block acks, an ack from 1 device can reach the other. There it matches the same message number and deletes that message before it is sent. A load test with 50 devices lost 320 of 133,000 messages this way.
+
+SDK 0.5.0 names the consumer `sync-<site>`, so an ack from another device never matches. New lanes get the new name. `connect()` never changes existing lanes. Instead it logs a warning that names the lanes that still use `sync`.
+
+To fix a device:
+
+1. Update burrow-sync to the version from this release. It finds `sync-<site>` by itself, and it picks up a renamed consumer within about 10 seconds, with no restart. An older burrow-sync stops sending once the consumer is renamed, and the messages wait on the device until you update it.
+2. Run `migrateLanes()` once (the code is in the next section). It deletes `sync` and adds `sync-<site>` at the oldest message still in the lane. It needs no hub link. A message burrow-sync took but the hub had not confirmed is sent again, and the hub drops the repeat by its ID.
+
+Until a device is fixed, block acks on its hub link: add `deny_exports: ["$JS.ACK.>"], deny_imports: ["$JS.ACK.>"]` to the remote in its leaf config. A per-device login that can only send `ingest.<site>.>` and receive `_INBOX.>` also blocks them.
+
 ## Upgrading from 0.1.2 or older
 
 SDK 0.1.2 and older made the lanes with `limits` retention. Those lanes keep every message they have ever sent, so the device disk only grows (about 640 MB a day at 20 messages a second) until sends fail. NATS can't change retention on a lane that exists, and `connect()` never changes existing lanes. Instead it logs a warning that names the old lanes.
@@ -100,12 +113,13 @@ For each old lane it does 3 things:
 
 1. Stops new messages from entering the lane. While it waits, `send()` to that lane throws, so retry it with the same `id`.
 2. Waits until burrow-sync has sent and the hub has confirmed every message in the lane. The default wait is 10 minutes (`timeoutMs`).
-3. Deletes the lane and makes it again with work-queue retention, the bulk cap and burrow-sync's `sync` consumer.
+3. Deletes the lane and makes it again with work-queue retention, the bulk cap and burrow-sync's `sync-<site>` consumer.
 
-If a lane still has messages waiting when time runs out, `migrateLanes()` puts the lane back as it was and throws. It never deletes a lane with messages waiting. Lanes already on work-queue retention are skipped, so running it twice is safe. A running burrow-sync carries on with the new lanes, with no restart.
+If a lane still has messages waiting when time runs out, `migrateLanes()` puts the lane back as it was and throws. It never deletes a lane with messages waiting. The same call also renames a `sync` consumer, so 1 run fixes a device from any older version. Running it twice is safe. A running burrow-sync carries on with the new lanes, with no restart.
 
 ## Changes
 
+- **0.5.0.** burrow-sync's consumer is named `sync-<site>`, so 1 device's acks can't delete another device's messages. `migrateLanes()` renames the old `sync` consumer, and `connect()` warns about lanes that still have it. Needs the burrow-sync from this release, which finds the consumer by itself (`BURROW_CONSUMER` still overrides it).
 - **0.4.0.** `up --hub <address> --creds <file>` links the device store to your own hub (`--ca <file>` for your own CA). The result shows `hub: { url, connected }`, and changing the hub keeps the waiting messages.
 - **0.3.0.** `npx @burrowmq/sdk up`, `status` and `down`: the device store in Docker in 1 command.
 - **0.2.0.** Lanes use work-queue retention, so a message leaves the device disk once the hub confirms it (it was kept forever before). The bulk lane is capped at 5 GB by default (`bulkMaxBytes`), and the oldest bulk is dropped first. New: `migrateLanes()` for lanes made by 0.1.2 or older, and a warning when such lanes are found.

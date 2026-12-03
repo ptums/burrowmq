@@ -30,3 +30,22 @@ func TestMessageIDDiffersPerSite(t *testing.T) {
 		t.Errorf("got %q, want tm2-CRITICAL-123", a)
 	}
 }
+
+func TestPickConsumer(t *testing.T) {
+	cases := []struct {
+		names []string
+		want  string
+	}{
+		{[]string{"sync"}, "sync"},
+		{[]string{"sync-tm3"}, "sync-tm3"},
+		{[]string{"sync", "sync-tm3"}, "sync-tm3"},
+		{[]string{"other", "sync-b", "sync-a"}, "sync-a"},
+		{[]string{"uplink"}, ""},
+		{nil, ""},
+	}
+	for _, c := range cases {
+		if got := pickConsumer(c.names); got != c.want {
+			t.Errorf("pickConsumer(%v) = %q, want %q", c.names, got, c.want)
+		}
+	}
+}
